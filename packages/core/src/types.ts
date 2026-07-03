@@ -582,11 +582,23 @@ export interface DriverHandle {
   readonly id: string;
 }
 
+/** A single cookie to seed into the browser context before navigation, for measuring authenticated pages. */
+export interface CookieInput {
+  readonly name: string;
+  readonly value: string;
+  readonly domain: string;
+  readonly path: string;
+  readonly secure?: boolean;
+  readonly sameSite?: "Strict" | "Lax" | "None";
+}
+
 export interface LaunchOpts {
   readonly mode: HeadlessMode;
   readonly executablePath?: string;
   readonly userDataDir?: string;
   readonly emulation?: EmulationConfig | false;
+  readonly cookies?: ReadonlyArray<CookieInput>;
+  readonly extraHTTPHeaders?: Readonly<Record<string, string>>;
 }
 
 export interface Driver {

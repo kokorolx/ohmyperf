@@ -1,5 +1,6 @@
 import type {
   CDPSessionLike,
+  CookieInput,
   EngineAttachedFrame,
   EngineLaunchAdapter,
   EnginePageContext,
@@ -16,6 +17,10 @@ import {
 } from "./index.js";
 import type { AttachedTarget } from "./oopif-attach.js";
 
+/** Cookie to seed for authenticated measurement. `domain`/`path` default from `url` when omitted. */
+export type CookieSeed = Pick<CookieInput, "name" | "value" | "secure" | "sameSite"> &
+  Partial<Pick<CookieInput, "domain" | "path">>;
+
 export interface PlaywrightAdapterOptions {
   readonly url: string;
   readonly kind?: PlaywrightBrowserKind;
@@ -23,6 +28,10 @@ export interface PlaywrightAdapterOptions {
   readonly extraChromiumArgs?: ReadonlyArray<string>;
   readonly headless?: "headless" | "headful";
   readonly logger?: Logger;
+  /** Cookies to seed into the browser context before navigation (e.g. extracted from a pasted curl command), for measuring pages behind login. */
+  readonly cookies?: ReadonlyArray<CookieSeed>;
+  /** Extra HTTP headers sent with every request in the context (e.g. Authorization). Applies to ALL origins — prefer `cookies` when only first-party auth is needed. */
+  readonly extraHTTPHeaders?: Readonly<Record<string, string>>;
 }
 
 export interface PlaywrightAdapterBundle {
@@ -40,7 +49,20 @@ export function createPlaywrightAdapter(opts: PlaywrightAdapterOptions): Playwri
 
   const adapter: EngineLaunchAdapter = {
     async launchPageWithCdp(): Promise<EnginePageContext> {
-      const browser = await driver.launch({ mode: opts.headless ?? "headless" });
+      const defaultDomain = new URL(opts.url).hostname;
+      const cookies: ReadonlyArray<CookieInput> | undefined = opts.cookies?.map((c) => ({
+        name: c.name,
+        value: c.value,
+        domain: c.domain ?? defaultDomain,
+        path: c.path ?? "/",
+        ...(c.secure !== undefined ? { secure: c.secure } : {}),
+        ...(c.sameSite !== undefined ? { sameSite: c.sameSite } : {}),
+      }));
+      const browser = await driver.launch({
+        mode: opts.headless ?? "headless",
+        ...(cookies && cookies.length > 0 ? { cookies } : {}),
+        ...(opts.extraHTTPHeaders ? { extraHTTPHeaders: opts.extraHTTPHeaders } : {}),
+      });
       const page = await driver.newPage(browser);
       const target = pageHandleAsTarget(page);
 

@@ -89,6 +89,7 @@ export type {
   BudgetEvaluation,
   CDPSessionLike,
   CalibrationInfo,
+  CookieInput,
   Driver,
   DriverCapability,
   DriverHandle,

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineCommand } from "citty";
 import * as p from "@clack/prompts";
 import pc from "picocolors";
@@ -28,6 +29,7 @@ import { writeHtmlReport } from "@ohmyperf/reporter-html";
 import { writeJsonReport } from "@ohmyperf/reporter-json";
 import { writeJunitReport } from "@ohmyperf/reporter-junit";
 import { writeMarkdownReport } from "@ohmyperf/reporter-markdown/node";
+import { parseCookiesFromCurl } from "../curl-cookies.js";
 import { EXIT_CODES } from "../exit-codes.js";
 import { isInteractiveContext, promptInteractive } from "./run-interactive.js";
 
@@ -96,6 +98,17 @@ export const runCommand = defineCommand({
     "isolate-origins": {
       type: "string",
       description: "Comma-separated origins to pass to --isolate-origins (advanced)",
+      required: false,
+    },
+    curl: {
+      type: "string",
+      description:
+        "Raw curl command (e.g. Chrome DevTools 'Copy as cURL') to extract cookies from, for measuring pages behind login",
+      required: false,
+    },
+    "curl-file": {
+      type: "string",
+      description: "Path to a file containing a raw curl command (same as --curl; avoids shell-quoting a large pasted command)",
       required: false,
     },
     quiet: {
@@ -309,6 +322,27 @@ export const runCommand = defineCommand({
     const browserPath = optString(args["browser-path"]);
     const isolateOrigins = optString(args["isolate-origins"]);
 
+    const curlInline = optString(args.curl);
+    const curlFile = optString(args["curl-file"]);
+    if (curlInline !== undefined && curlFile !== undefined) {
+      logger.error("--curl and --curl-file are mutually exclusive; pass only one");
+      process.exit(EXIT_CODES.invalidUsage);
+    }
+    let curlFileContents: string | undefined;
+    if (curlFile) {
+      try {
+        curlFileContents = readFileSync(curlFile, "utf8");
+      } catch (err) {
+        logger.error(`failed to read --curl-file '${curlFile}': ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(EXIT_CODES.invalidUsage);
+      }
+    }
+    const curlRaw = curlInline ?? curlFileContents;
+    const cookies = curlRaw ? parseCookiesFromCurl(curlRaw) : undefined;
+    if (curlRaw && (!cookies || cookies.length === 0)) {
+      logger.warn("--curl/--curl-file provided but no Cookie header (-H 'Cookie: ...' or -b '...') found in it");
+    }
+
     let report: Report;
     const useSpinner = tty && !args.quiet && !args.json;
     const spinner = useSpinner ? p.spinner() : null;
@@ -322,6 +356,7 @@ export const runCommand = defineCommand({
         ...(isolateOrigins !== undefined
           ? { extraChromiumArgs: [`--isolate-origins=${isolateOrigins}`] }
           : {}),
+        ...(cookies && cookies.length > 0 ? { cookies } : {}),
         headless: args.headless ? "headless" : "headful",
         logger,
       });

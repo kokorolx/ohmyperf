@@ -228,6 +228,24 @@ function buildContextOptions(launchOpts: LaunchOpts): Parameters<Browser["newCon
       ctx.geolocation = e.geolocation;
     }
   }
+  if (launchOpts.extraHTTPHeaders) {
+    ctx.extraHTTPHeaders = { ...launchOpts.extraHTTPHeaders };
+  }
+  if (launchOpts.cookies && launchOpts.cookies.length > 0) {
+    ctx.storageState = {
+      cookies: launchOpts.cookies.map((c) => ({
+        name: c.name,
+        value: c.value,
+        domain: c.domain,
+        path: c.path,
+        expires: -1,
+        httpOnly: false,
+        secure: c.secure ?? false,
+        sameSite: c.sameSite ?? "Lax",
+      })),
+      origins: [],
+    };
+  }
   return ctx;
 }
 
@@ -265,4 +283,5 @@ export { createPlaywrightAdapter } from "./engine-adapter.js";
 export type {
   PlaywrightAdapterOptions,
   PlaywrightAdapterBundle,
+  CookieSeed,
 } from "./engine-adapter.js";
